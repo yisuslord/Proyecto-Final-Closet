@@ -110,4 +110,11 @@ final class ClosetViewModel {
         try? data.write(to: url)
         return url
     }
+    
+    /// Elimina una prenda del inventario local (y en producción enviará DELETE /prendas/{id})
+    func eliminarPrenda(id: String) {
+        withAnimation {
+            prendas.removeAll { $0.id == id }
+        }
+    }
 }
