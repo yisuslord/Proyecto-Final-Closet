@@ -51,6 +51,8 @@ struct OutfitBuilderView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 8)
                 }
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical)
             }
             .background(Color(.systemGroupedBackground))
@@ -58,7 +60,9 @@ struct OutfitBuilderView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        outfitViewModel.generarOutfitAleatorio(con: closetViewModel.prendas)
+                        withAnimation(.snappy) {
+                            outfitViewModel.generarOutfitAleatorio(con: closetViewModel.prendas)
+                        }
                     } label: {
                         Label("Aleatorio", systemImage: "dice.fill")
                     }
@@ -90,19 +94,37 @@ struct OutfitBuilderView: View {
     }
 }
 
-// Subvista reutilizable para cada carril horizontal scrolleable (HStack)
+// Subvista reutilizable para cada carril paginado compatible con iPhone y iPad
 private struct CarrilPrendasView: View {
     let titulo: String
     let prendas: [Prenda]
     @Binding var seleccionId: String?
     
+    private var indiceActual: Int {
+        guard let id = seleccionId,
+              let idx = prendas.firstIndex(where: { $0.id == id }) else {
+            return 0
+        }
+        return idx
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(titulo)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 24)
+            HStack {
+                Text(titulo)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                
+                Spacer()
+                
+                if !prendas.isEmpty {
+                    Text("\(indiceActual + 1) / \(prendas.count)")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, 24)
             
             if prendas.isEmpty {
                 RoundedRectangle(cornerRadius: 18)
@@ -115,26 +137,59 @@ private struct CarrilPrendasView: View {
                     }
                     .padding(.horizontal, 24)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
+                HStack(spacing: 4) {
+                    // Flecha izquierda (útil en iPad y accesible con un toque)
+                    Button {
+                        cambiarPrenda(delta: -1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 28, height: 120)
+                    }
+                    .foregroundStyle(prendas.count > 1 ? .secondary : .quaternary)
+                    .disabled(prendas.count <= 1)
+                    
+                    // Carrusel paginado: siempre fija la prenda elegida al soltar
+                    TabView(selection: Binding(
+                        get: { seleccionId ?? prendas.first?.id ?? "" },
+                        set: { nuevoId in seleccionId = nuevoId }
+                    )) {
                         ForEach(prendas) { prenda in
                             PrendaCardView(prenda: prenda)
-                                .id(prenda.id)
-                                // Efecto visual sutil: la prenda centrada se ve al 100%, las de los lados un poco más pequeñas
-                                .scrollTransition { content, phase in
-                                    content
-                                        .scaleEffect(phase.isIdentity ? 1.0 : 0.90)
-                                        .opacity(phase.isIdentity ? 1.0 : 0.65)
-                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, 8)
+                                .tag(prenda.id)
                         }
                     }
-                    .scrollTargetLayout()
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(height: 165)
+                    
+                    // Flecha derecha
+                    Button {
+                        cambiarPrenda(delta: 1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 28, height: 120)
+                    }
+                    .foregroundStyle(prendas.count > 1 ? .secondary : .quaternary)
+                    .disabled(prendas.count <= 1)
                 }
-                .contentMargins(.horizontal, 90, for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $seleccionId)
-                .frame(height: 165)
+                .padding(.horizontal, 8)
             }
+        }
+        .onAppear {
+            if seleccionId == nil, let primera = prendas.first {
+                seleccionId = primera.id
+            }
+        }
+    }
+    
+    private func cambiarPrenda(delta: Int) {
+        guard !prendas.isEmpty else { return }
+        let nuevoIndice = (indiceActual + delta + prendas.count) % prendas.count
+        withAnimation(.snappy) {
+            seleccionId = prendas[nuevoIndice].id
         }
     }
 }

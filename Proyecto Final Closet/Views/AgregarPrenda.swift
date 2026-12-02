@@ -9,152 +9,158 @@ import SwiftUI
 import PhotosUI
 
 struct AgregarPrendaView: View {
-    // Recibimos el ViewModel inyectado desde la vista padre
     @Bindable var viewModel: ClosetViewModel
     let usuarioId: String
     
     @Environment(\.dismiss) private var dismiss
     
-    // Estados locales exclusivos de la interfaz (modales y pickers)
-    @State private var mostrarCamara = false
-    @State private var imagenCamaraTemp: UIImage?
-    @State private var itemGaleriaSeleccionado: PhotosPickerItem?
+    // Estado del formulario
+    @State private var nombre: String = ""
+    @State private var categoriaSeleccionada: CategoriaPrenda = .superior
+    @State private var itemSeleccionado: PhotosPickerItem?
+    @State private var imagenOriginal: UIImage?
+    @State private var imagenRecortada: UIImage?
+    @State private var isProcessing: Bool = false
+    @State private var errorLocal: String?
     
     var body: some View {
         NavigationStack {
             Form {
-                // SECCIÓN 1: Vista previa de la prenda recortada sobre fondo blanco
-                Section {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.white)
-                            .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
-                            .frame(height: 280)
-                        
-                        if viewModel.isProcesandoRecorte {
-                            VStack(spacing: 12) {
-                                ProgressView()
-                                    .scaleEffect(1.2)
-                                Text("Eliminando fondo con IA...")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } else if let imagenRecortada = viewModel.imagenProcesadaPreview {
-                            Image(uiImage: imagenRecortada)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: 250)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        } else {
-                            VStack(spacing: 10) {
-                                Image(systemName: "tshirt")
-                                    .font(.system(size: 48))
-                                    .foregroundStyle(.gray.opacity(0.5))
-                                Text("Toma una foto o elige de tu galería")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    
-                    // Botones de acción para capturar imagen
-                    HStack(spacing: 12) {
-                        Button {
-                            mostrarCamara = true
-                        } label: {
-                            Label("Cámara", systemImage: "camera.fill")
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        // Deshabilitamos el botón de cámara si estamos en el Simulador de Mac
-                        .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                        
-                        PhotosPicker(
-                            selection: $itemGaleriaSeleccionado,
-                            matching: .images,
-                            photoLibrary: .shared()
-                        ) {
-                            Label("Galería", systemImage: "photo.on.rectangle")
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .listRowBackground(Color.clear)
-                }
-                
-                // SECCIÓN 2: Detalles de la prenda
-                Section("Detalles de la prenda") {
-                    TextField("Nombre (ej. Suéter beige tejido)", text: $viewModel.nombreNuevaPrenda)
-                    
-                    Picker("Categoría", selection: $viewModel.categoriaSeleccionada) {
-                        ForEach(CategoriaPrenda.allCases) { categoria in
-                            Text(categoria.rawValue).tag(categoria)
-                        }
-                    }
-                }
-                
-                // SECCIÓN 3: Mensajes de error (si Vision no detecta prenda o falta nombre)
-                if let error = viewModel.errorMessage {
-                    Section {
-                        Text(error)
-                            .foregroundStyle(.red)
-                            .font(.footnote)
-                    }
-                }
+                seccionVistaPrevia
+                seccionOrigenFoto
+                seccionDetalles
+                seccionGuardar
             }
             .navigationTitle("Nueva Prenda")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") {
-                        viewModel.limpiarFormularioCaptura()
-                        dismiss()
-                    }
+                    Button("Cancelar") { dismiss() }
                 }
+            }
+            .onChange(of: itemSeleccionado) { _, nuevoItem in
+                Task { await cargarYRecortarFoto(item: nuevoItem) }
+            }
+            .alert("Error", isPresented: Binding(
+                get: { errorLocal != nil },
+                set: { if !$0 { errorLocal = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorLocal ?? "")
+            }
+        }
+    }
+    
+    // MARK: - Subvistas separadas para compilación instantánea
+    
+    private var seccionVistaPrevia: some View {
+        Section {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
                 
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
-                        Task {
-                            let exito = await viewModel.guardarPrendaEnCloset(usuarioId: usuarioId)
-                            if exito { dismiss() }
-                        }
+                if isProcessing {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("Recortando fondo con IA...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(viewModel.imagenProcesadaPreview == nil || viewModel.isGuardando)
+                } else if let img = imagenRecortada ?? imagenOriginal {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(12)
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: 40))
+                            .foregroundStyle(.secondary)
+                        Text("Selecciona una foto de tu prenda")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            // Abre la cámara en pantalla completa
-            .fullScreenCover(isPresented: $mostrarCamara) {
-                CameraPicker(selectedImage: $imagenCamaraTemp)
-                    .ignoresSafeArea()
+            .frame(height: 220)
+            .frame(maxWidth: .infinity)
+            .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+        }
+    }
+    
+    private var seccionOrigenFoto: some View {
+        Section("Fotografía") {
+            PhotosPicker(
+                selection: $itemSeleccionado,
+                matching: .images,
+                photoLibrary: .shared()
+            ) {
+                Label("Elegir de la Galería", systemImage: "photo.on.rectangle")
             }
-            // Reacciona cuando se toma una foto con la cámara
-            .onChange(of: imagenCamaraTemp) { _, nuevaFoto in
-                guard let foto = nuevaFoto else { return }
-                Task {
-                    await viewModel.procesarFotoSeleccionada(foto)
-                }
-            }
-            // Reacciona cuando se elige una foto de la galería
-            .onChange(of: itemGaleriaSeleccionado) { _, nuevoItem in
-                guard let item = nuevoItem else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let uiImage = UIImage(data: data) {
-                        await viewModel.procesarFotoSeleccionada(uiImage)
-                    }
+        }
+    }
+    
+    private var seccionDetalles: some View {
+        Section("Información de la prenda") {
+            TextField("Ej. Playera Negra Oversize", text: $nombre)
+            
+            Picker("Categoría", selection: $categoriaSeleccionada) {
+                ForEach(CategoriaPrenda.allCases) { categoria in
+                    Text(categoria.rawValue).tag(categoria)
                 }
             }
         }
     }
-}
-
-#Preview {
-    AgregarPrendaView(
-        viewModel: ClosetViewModel(),
-        usuarioId: "usuario_prueba_123"
-    )
+    
+    private var seccionGuardar: some View {
+        Section {
+            Button {
+                guardarPrenda()
+            } label: {
+                Label("Guardar en mi Clóset", systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+            }
+            .disabled(isProcessing || (imagenRecortada ?? imagenOriginal) == nil || nombre.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+    
+    // MARK: - Lógica de apoyo
+    
+    private func cargarYRecortarFoto(item: PhotosPickerItem?) async {
+        guard let item else { return }
+        isProcessing = true
+        errorLocal = nil
+        
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let uiImage = UIImage(data: data) else {
+                errorLocal = "No se pudo leer la imagen seleccionada."
+                isProcessing = false
+                return
+            }
+            
+            self.imagenOriginal = uiImage
+            // Intentamos quitar el fondo con tu servicio Vision; si falla en Simulador, conservamos la original
+            let sinFondo = try? await BackgroundRemoverService.shared.aislarPrendaSobreFondoBlanco(imagenOriginal: uiImage);
+            self.imagenRecortada = sinFondo ?? uiImage
+        } catch {
+            errorLocal = "Error al cargar la imagen: \(error.localizedDescription)"
+        }
+        
+        isProcessing = false
+    }
+    
+    private func guardarPrenda() {
+        guard let imagenFinal = imagenRecortada ?? imagenOriginal else { return }
+        
+        viewModel.agregarPrenda(
+            usuarioId: usuarioId,
+            nombre: nombre,
+            categoria: categoriaSeleccionada,
+            imagen: imagenFinal
+        )
+        dismiss()
+    }
 }

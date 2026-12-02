@@ -1,0 +1,66 @@
+[
+  {
+    "id": "json_p1",
+    "usuarioId": "demo_user_001",
+    "nombre": "Playera Blanca Básica",
+    "categoria": "Superior",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-10T10:00:00Z"
+  },
+  {
+    "id": "json_p2",
+    "usuarioId": "demo_user_001",
+    "nombre": "Suéter Tejido Beige",
+    "categoria": "Superior",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-11T12:30:00Z"
+  },
+  {
+    "id": "json_p3",
+    "usuarioId": "demo_user_001",
+    "nombre": "Chamarra Mezclilla Clásica",
+    "categoria": "Superior",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-12T15:00:00Z"
+  },
+  {
+    "id": "json_p4",
+    "usuarioId": "demo_user_001",
+    "nombre": "Jeans Rectos Azul",
+    "categoria": "Inferior",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-13T09:15:00Z"
+  },
+  {
+    "id": "json_p5",
+    "usuarioId": "demo_user_001",
+    "nombre": "Pantalón Chino Negro",
+    "categoria": "Inferior",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-14T18:45:00Z"
+  },
+  {
+    "id": "json_p6",
+    "usuarioId": "demo_user_001",
+    "nombre": "Tenis Blancos Piel",
+    "categoria": "Calzado",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-15T11:20:00Z"
+  },
+  {
+    "id": "json_p7",
+    "usuarioId": "demo_user_001",
+    "nombre": "Botines Chelsea Café",
+    "categoria": "Calzado",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-16T14:10:00Z"
+  },
+  {
+    "id": "json_p8",
+    "usuarioId": "demo_user_001",
+    "nombre": "Gorra Negra Minimal",
+    "categoria": "Accesorio",
+    "imagenURL": "",
+    "fechaCreacion": "2026-01-17T16:00:00Z"
+  }
+]

@@ -26,7 +26,7 @@ struct LoginView: View {
                                 .foregroundStyle(Color.accentColor)
                         }
                         
-                        Text("Mi Clóset Digital")
+                        Text("Outfitter")
                             .font(.title)
                             .fontWeight(.bold)
                         

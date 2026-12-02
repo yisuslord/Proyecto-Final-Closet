@@ -11,110 +11,136 @@ import Observation
 @Observable
 @MainActor
 final class ClosetViewModel {
-    // Inventario del clóset
-    var prendas: [Prenda] = []
+    // Persistencia automática en UserDefaults cada vez que cambia el arreglo
+    var prendas: [Prenda] = [] {
+        didSet {
+            guardarEnUserDefaults()
+        }
+    }
     
-    // Estado para la pantalla de "Agregar Prenda"
-    var imagenOriginal: UIImage?
-    var imagenProcesadaPreview: UIImage?
-    var nombreNuevaPrenda: String = ""
-    var categoriaSeleccionada: CategoriaPrenda = .superior
-    
-    // Estados de carga y error
-    var isProcesandoRecorte: Bool = false
-    var isGuardando: Bool = false
+    // Estados de carga y error (Requisito 7)
+    var isCargando: Bool = false
     var errorMessage: String?
     
-    // Filtros rápidos para el creador de outfits
+    private let userDefaultsKey = "closet_app_prendas_guardadas_v1"
+    
+    init() {
+        cargarPrendasIniciales()
+    }
+    
+    /// Filtra prendas por categoría para el clóset y los carriles de outfits
     func prendas(por categoria: CategoriaPrenda) -> [Prenda] {
         prendas.filter { $0.categoria == categoria }
     }
     
-    /// Paso 1: El usuario elige o toma una foto y automáticamente le quitamos el fondo
-    func procesarFotoSeleccionada(_ imagen: UIImage) async {
-        self.imagenOriginal = imagen
-        self.imagenProcesadaPreview = nil
-        self.errorMessage = nil
-        self.isProcesandoRecorte = true
-        
-        do {
-            let prendaRecortada = try await BackgroundRemoverService.shared.aislarPrendaSobreFondoBlanco(
-                imagenOriginal: imagen
-            )
-            self.imagenProcesadaPreview = prendaRecortada
-        } catch {
-            self.errorMessage = error.localizedDescription
-        }
-        
-        self.isProcesandoRecorte = false
-    }
-    
-    /// Paso 2: Guarda la prenda recortada en el clóset
-    func guardarPrendaEnCloset(usuarioId: String) async -> Bool {
-        guard let imagenFinal = imagenProcesadaPreview else {
-            errorMessage = "Primero debes procesar una fotografía."
-            return false
-        }
-        
-        let nombreLimpio = nombreNuevaPrenda.trimmingCharacters(in: .whitespaces)
-        guard !nombreLimpio.isEmpty else {
-            errorMessage = "Asigna un nombre a tu prenda (ej. Suéter azul)."
-            return false
-        }
-        
-        isGuardando = true
+    /// Carga primero desde UserDefaults; si no hay datos previos, lee catalogo_inicial.json
+    func cargarPrendasIniciales() {
+        isCargando = true
         errorMessage = nil
         
-        do {
-            // Convertimos la imagen con fondo blanco a Data (JPEG optimizado al 85%)
-            guard let imageData = imagenFinal.jpegData(compressionQuality: 0.85) else {
-                throw BackgroundRemoverError.renderingFailed
+        // 1. Intentar recuperar datos persistidos en UserDefaults
+        if let dataGuardada = UserDefaults.standard.data(forKey: userDefaultsKey) {
+            do {
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                self.prendas = try decoder.decode([Prenda].self, from: dataGuardada)
+                isCargando = false
+                return
+            } catch {
+                self.errorMessage = "No se pudieron leer tus prendas guardadas: \(error.localizedDescription)"
             }
-            
-            // NOTA: Aquí es donde enviaremos `imageData` a tu API (multipart/form-data o Base64).
-            // Mientras construimos el servidor, simulamos una respuesta exitosa guardando temporalmente en disco local:
-            let localURL = guardarTemporalmenteEnDisco(data: imageData)
-            
-            let nuevaPrenda = Prenda(
-                id: UUID().uuidString,
-                usuarioId: usuarioId,
-                nombre: nombreLimpio,
-                categoria: categoriaSeleccionada,
-                imagenURL: localURL.absoluteString,
-                fechaCreacion: Date()
-            )
-            
-            prendas.insert(nuevaPrenda, at: 0)
-            limpiarFormularioCaptura()
-            isGuardando = false
-            return true
-            
+        }
+        
+        // 2. Si es la primera vez que abre la app, cargar desde catalogo_inicial.json
+        cargarDesdeJSONLocal()
+        isCargando = false
+    }
+    
+    /// Decodifica el archivo catalogo_inicial.json incluido en el Bundle de la app
+    func cargarDesdeJSONLocal() {
+        guard let url = Bundle.main.url(forResource: "catalogo_inicial", withExtension: "json") else {
+            self.errorMessage = "No se encontró el archivo catalogo_inicial.json en el proyecto."
+            return
+        }
+        
+        do {
+            let data = try Data(contentsOf: url)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let prendasDecodificadas = try decoder.decode([Prenda].self, from: data)
+            self.prendas = prendasDecodificadas
+            self.errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
-            isGuardando = false
-            return false
+            self.errorMessage = "Error al decodificar el catálogo JSON: \(error.localizedDescription)"
         }
     }
     
-    func limpiarFormularioCaptura() {
-        imagenOriginal = nil
-        imagenProcesadaPreview = nil
-        nombreNuevaPrenda = ""
-        categoriaSeleccionada = .superior
-        errorMessage = nil
+    /// Guarda el estado actual de prendas en UserDefaults
+    private func guardarEnUserDefaults() {
+        do {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(prendas)
+            UserDefaults.standard.set(data, forKey: userDefaultsKey)
+        } catch {
+            self.errorMessage = "Error al guardar cambios localmente: \(error.localizedDescription)"
+        }
     }
     
-    private func guardarTemporalmenteEnDisco(data: Data) -> URL {
-        let filename = UUID().uuidString + ".jpg"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
-        try? data.write(to: url)
-        return url
+    /// Agrega una nueva prenda (llamado desde AgregarPrendaView)
+    func agregarPrenda(usuarioId: String, nombre: String, categoria: CategoriaPrenda, imagen: UIImage) {
+        let rutaLocal = guardarImagenEnDocumentos(imagen: imagen) ?? ""
+        
+        let nuevaPrenda = Prenda(
+            id: UUID().uuidString,
+            usuarioId: usuarioId,
+            nombre: nombre.trimmingCharacters(in: .whitespacesAndNewlines),
+            categoria: categoria,
+            imagenURL: rutaLocal,
+            fechaCreacion: Date()
+        )
+        
+        withAnimation {
+            prendas.insert(nuevaPrenda, at: 0)
+        }
     }
     
-    /// Elimina una prenda del inventario local (y en producción enviará DELETE /prendas/{id})
+    /// Actualiza una prenda existente (llamado desde PrendaDetalleView)
+    func actualizarPrenda(id: String, nuevoNombre: String, nuevaCategoria: CategoriaPrenda) {
+        guard let index = prendas.firstIndex(where: { $0.id == id }) else { return }
+        let nombreLimpio = nuevoNombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !nombreLimpio.isEmpty else { return }
+        
+        let actual = prendas[index]
+        prendas[index] = Prenda(
+            id: actual.id,
+            usuarioId: actual.usuarioId,
+            nombre: nombreLimpio,
+            categoria: nuevaCategoria,
+            imagenURL: actual.imagenURL,
+            fechaCreacion: actual.fechaCreacion
+        )
+    }
+    
+    /// Elimina una prenda del clóset
     func eliminarPrenda(id: String) {
         withAnimation {
             prendas.removeAll { $0.id == id }
+        }
+    }
+    
+    /// Guarda el PNG recortado sin fondo en la carpeta Documents del iPhone y devuelve su file:// URL
+    private func guardarImagenEnDocumentos(imagen: UIImage) -> String? {
+        guard let data = imagen.pngData(),
+              let directorio = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let archivoURL = directorio.appendingPathComponent("\(UUID().uuidString).png")
+        do {
+            try data.write(to: archivoURL)
+            return archivoURL.absoluteString
+        } catch {
+            return nil
         }
     }
 }

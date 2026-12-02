@@ -23,28 +23,37 @@ struct OutfitsGuardadosView: View {
                 } else {
                     List {
                         ForEach(outfitViewModel.outfitsGuardados) { outfit in
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack {
-                                    Text(outfit.nombre)
-                                        .font(.headline)
-                                    Spacer()
-                                    Text(outfit.fechaCreacion, style: .date)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                            NavigationLink {
+                                OutfitDetalleView(
+                                    outfit: outfit,
+                                    closetViewModel: closetViewModel,
+                                    outfitViewModel: outfitViewModel
+                                )
+                            } label: {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack {
+                                        Text(outfit.nombre)
+                                            .font(.headline)
+                                        Spacer()
+                                        Text(outfit.fechaCreacion, style: .date)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    
+                                    HStack(spacing: 12) {
+                                        miniaturaPrenda(id: outfit.prendaSuperiorId, fallback: "tshirt.fill")
+                                        miniaturaPrenda(id: outfit.prendaInferiorId, fallback: "figure.walk")
+                                        miniaturaPrenda(id: outfit.calzadoId, fallback: "shoe.fill")
+                                    }
                                 }
-                                
-                                HStack(spacing: 12) {
-                                    miniaturaPrenda(id: outfit.prendaSuperiorId, fallback: "tshirt.fill")
-                                    miniaturaPrenda(id: outfit.prendaInferiorId, fallback: "figure.walk")
-                                    miniaturaPrenda(id: outfit.calzadoId, fallback: "shoe.fill")
-                                }
+                                .padding(.vertical, 6)
                             }
-                            .padding(.vertical, 6)
                         }
                         .onDelete { indexSet in
                             outfitViewModel.outfitsGuardados.remove(atOffsets: indexSet)
                         }
                     }
+
                 }
             }
             .navigationTitle("Mis Outfits")

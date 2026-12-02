@@ -58,6 +58,28 @@ struct ClosetView: View {
                 }
                 .background(Color(.systemGroupedBackground))
                 
+                if closetViewModel.isCargando {
+                    ProgressView("Cargando tu clóset...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(.systemGroupedBackground))
+                } else if let error = closetViewModel.errorMessage {
+                    ContentUnavailableView {
+                        Label("Ocurrió un problema", systemImage: "exclamationmark.triangle.fill")
+                    } description: {
+                        Text(error)
+                    } actions: {
+                        Button("Reintentar carga") {
+                            closetViewModel.cargarPrendasIniciales()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
+                } else if prendasFiltradas.isEmpty {
+                    // ... (tu ContentUnavailableView existente de clóset vacío)
+                } else {
+                    // ... (tu ScrollView con LazyVGrid existente)
+                }
                 // CONTENIDO PRINCIPAL: Estado vacío o Cuadrícula de prendas
                 if prendasFiltradas.isEmpty {
                     ContentUnavailableView {
@@ -79,10 +101,18 @@ struct ClosetView: View {
                     ScrollView {
                         LazyVGrid(columns: columnas, spacing: 16) {
                             ForEach(prendasFiltradas) { prenda in
-                                ClosetGridItemView(prenda: prenda) {
-                                    closetViewModel.eliminarPrenda(id: prenda.id)
-                                }
-                            }
+                                                            NavigationLink {
+                                                                PrendaDetalleView(
+                                                                    prenda: prenda,
+                                                                    closetViewModel: closetViewModel
+                                                                )
+                                                            } label: {
+                                                                ClosetGridItemView(prenda: prenda) {
+                                                                    closetViewModel.eliminarPrenda(id: prenda.id)
+                                                                }
+                                                            }
+                                                            .buttonStyle(.plain)
+                                                        }
                         }
                         .padding(16)
                     }
